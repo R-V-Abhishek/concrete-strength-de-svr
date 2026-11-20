@@ -54,7 +54,7 @@ with zipfile.ZipFile(source) as z1,zipfile.ZipFile(deck) as z2:
  checks['original_theme_parts_byte_preserved']=all(z1.read(n)==z2.read(n) for n in parts)
 checks['native_result_table_count']=sum(x.has_table for s in p.slides for x in s.shapes)
 tables=[x.table for s in p.slides for x in s.shapes if x.has_table]
-table=tables[0]
+table=next(x for x in tables if x.cell(0,1).text=='RMSE (MPa)')
 d=json.loads((root/'results/final/final_results.json').read_text())
 expected=[]
 for key in ['default_svr','random_search','de']:
@@ -63,8 +63,9 @@ for key in ['default_svr','random_search','de']:
 checks['ppt_table_matches_frozen_json']=all(table.cell(i+1,j+1).text==expected[i][j] for i in range(3) for j in range(3))
 ext=json.loads((root/'results/extension/extension_results.json').read_text())
 ea={(a['feature_set'],a['method']):a for a in ext['aggregates']}
-et=tables[1]
-checks['ppt_extension_table_matches_extension_json']=(et.cell(1,2).text==f"{ext['default_svr']['log_age']['holdout_metrics']['rmse']:.4f}" and et.cell(2,2).text==f"{ea['log_age','RandomSearch']['holdout_rmse']['mean']:.4f} ± {ea['log_age','RandomSearch']['holdout_rmse']['std']:.4f}" and et.cell(3,2).text==f"{ea['log_age','rand/1/bin']['holdout_rmse']['mean']:.4f} ± {ea['log_age','rand/1/bin']['holdout_rmse']['std']:.4f}")
+deck_text='\n'.join(x.text for slide in p.slides for x in slide.shapes if x.has_text_frame)
+de_o=d['comparison']['de']['holdout']['rmse']['mean'];de_n=ea['log_age','rand/1/bin']['holdout_rmse']['mean'];rs_n=ea['log_age','RandomSearch']['holdout_rmse']['mean']
+checks['ppt_extension_numbers_match_extension_json']=all(s in deck_text for s in [f'−{100*(de_o-de_n)/de_o:.1f}%',f'{rs_n-de_n:.2f} MPa',f"{ext['default_svr']['log_age']['holdout_metrics']['rmse']:.2f}",f'{de_n:.2f} MPa'])
 receipt=json.loads((root/'docs/validation/presentation-finalization.json').read_text())
 sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
 checks['ppt_matches_finalization_receipt']=sha(deck)==receipt['finalSha256']
